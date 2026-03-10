@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>启跃电商 - 冰箱订单跟踪系统</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box;font-family:system-ui, sans-serif;}
+body{background:#f7f8fa;margin:0;padding:12px;}
+.container{max-width:1000px;margin:auto;background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 8px #0001;}
+h1{font-size:18px;margin:12px 0;color:#222;}
+textarea{width:100%;height:100px;border:1px solid #ddd;border-radius:8px;padding:12px;font-size:14px;}
+input{padding:8px;border:1px solid #ddd;border-radius:6px;width:100%;margin:4px 0;}
+button{background:#007aff;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-weight:bold;margin:6px 0;cursor:pointer;}
+.btn-red{background:#ff3b30;}
+.table-box{overflow-x:auto;margin-top:10px;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th,td{border:1px solid #eee;padding:8px;text-align:center;vertical-align:middle;}
+th{background:#007aff;color:#fff;}
+.overtime{background:#ffe6e6;color:#ff3b30;font-weight:bold;}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+.logout{color:#ff3b30;font-weight:bold;text-decoration:none;}
+.search-bar{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;}
+.search-bar input{flex:1;min-width:120px;}
+.express-fill{background:#f0f9ff;border:1px solid #b3e5fc;border-radius:8px;padding:10px;margin:10px 0;}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="loginBox" style="display:none; max-width:360px; margin:50px auto; background:#fff; padding:24px; border-radius:12px; box-shadow:0 2px 10px #0001;">
+    <h2 style="text-align:center;">启跃电商 登录</h2>
+    <input id="user" placeholder="账号">
+    <input id="pwd" type="password" placeholder="密码">
+    <button onclick="login()" style="width:100%;">登录</button>
+  </div>
+
+  <div id="mainBox" style="display:none;">
+    <div class="container">
+      <div class="top">
+        <strong>启跃电商 - 冰箱订单管理</strong>
+        <a href="javascript:logout()" class="logout">退出</a>
+      </div>
+
+      <!-- 快速录入快递单号（你要的新功能） -->
+      <div class="express-fill">
+        <div style="font-weight:bold; margin-bottom:6px;">快速填快递单号：</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="fill_name" placeholder="输入姓名" style="flex:1;">
+          <input id="fill_no" placeholder="快递单号" style="flex:1;">
+          <button onclick="fillExpress()">一键填充</button>
+        </div>
+      </div>
+
+      <h1>订单录入（三行格式）</h1>
+      <textarea id="content" placeholder="姓名 电话
+地址
+产品（如：荣事达68升冰箱）"></textarea>
+      <button onclick="addOrder()">提交订单</button>
+
+      <h1>搜索订单</h1>
+      <div class="search-bar">
+        <input id="search" placeholder="搜索姓名/电话" oninput="loadOrders()">
+      </div>
+
+      <h1>订单列表</h1>
+      <div class="table-box">
+        <table>
+          <thead>
+            <tr>
+              <th>姓名</th>
+              <th>电话</th>
+              <th>地址</th>
+              <th>产品</th>
+              <th>下单时间</th>
+              <th>快递单号</th>
+              <th>退货单号</th>
+              <th>备注</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="orderList"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// 账号密码（可自己改）
+const MY_ACCOUNT = { user: "qiyue", pwd: "123456" };
+
+// 登录判断
+function checkLogin() {
+  let ok = localStorage.getItem("login_ok") === "1";
+  document.getElementById("loginBox").style.display = ok ? "none" : "block";
+  document.getElementById("mainBox").style.display = ok ? "block" : "none";
+}
+
+function login() {
+  let u = document.getElementById("user").value;
+  let p = document.getElementById("pwd").value;
+  if (u === MY_ACCOUNT.user && p === MY_ACCOUNT.pwd) {
+    localStorage.setItem("login_ok", "1");
+    checkLogin();
+    loadOrders();
+  } else {
+    alert("账号或密码错误");
+  }
+}
+
+function logout() {
+  localStorage.removeItem("login_ok");
+  checkLogin();
+}
+
+// 数据存储
+function getOrders() {
+  let str = localStorage.getItem("qiyue_orders_all");
+  return str ? JSON.parse(str) : [];
+}
+
+function saveOrders(arr) {
+  localStorage.setItem("qiyue_orders_all", JSON.stringify(arr));
+}
+
+// 三行报单解析
+function addOrder() {
+  let text = document.getElementById("content").value.trim();
+  if (!text) return alert("请输入报单内容");
+  let lines = text.split(/\n/).map(i => i.trim()).filter(Boolean);
+  if (lines.length < 3) return alert("格式：姓名电话｜地址｜产品");
+
+  let line1 = lines[0].split(/\s+/);
+  let name = line1[0] || "";
+  let phone = line1.slice(1).join(" ") || "";
+  let address = lines[1] || "";
+  let product = lines[2] || "";
+
+  let order = {
+    id: Date.now(),
+    name, phone, address, product,
+    express: "",
+    return_no: "",
+    note: "",
+    createTime: new Date().toLocaleString()
+  };
+
+  let list = getOrders();
+  list.unshift(order);
+  saveOrders(list);
+  document.getElementById("content").value = "";
+  loadOrders();
+  alert("录入成功！");
+}
+
+// 搜索 + 加载列表
+function loadOrders() {
+  let list = getOrders();
+  let kw = document.getElementById("search").value.toLowerCase();
+  let html = "";
+  let now = new Date();
+
+  list = list.filter(o =>
+    o.name.toLowerCase().includes(kw) || o.phone.includes(kw)
+  );
+
+  list.forEach(o => {
+    let create = new Date(o.createTime);
+    let day = (now - create) / 86400000;
+    let overtime = !o.express && day > 2;
+    let cls = overtime ? "overtime" : "";
+
+    html += `<tr class="${cls}">
+      <td>${o.name}</td>
+      <td>${o.phone}</td>
+      <td>${o.address}</td>
+      <td>${o.product}</td>
+      <td>${o.createTime}</td>
+      <td><input style="width:110px" value="${o.express}" onchange="saveField(${o.id},'express',this.value)"></td>
+      <td><input style="width:110px" value="${o.return_no}" onchange="saveField(${o.id},'return_no',this.value)"></td>
+      <td><input style="width:100px" value="${o.note}" onchange="saveField(${o.id},'note',this.value)"></td>
+      <td>${o.express ? '已发货' : (overtime ? '⚠️超时' : '待发货')}</td>
+      <td><button class="btn-red" style="padding:4px 8px;font-size:12px" onclick="del(${o.id})">删</button></td>
+    </tr>`;
+  });
+
+  document.getElementById("orderList").innerHTML = html;
+}
+
+// 保存字段（快递/退货/备注）
+function saveField(id, field, val) {
+  let list = getOrders();
+  let item = list.find(x => x.id == id);
+  if (item) item[field] = val;
+  saveOrders(list);
+}
+
+// 删除
+function del(id) {
+  if (!confirm("确定删除？")) return;
+  let list = getOrders().filter(x => x.id != id);
+  saveOrders(list);
+  loadOrders();
+}
+
+// ======================
+// 你要的：输入姓名 → 自动填快递单号
+// ======================
+function fillExpress() {
+  let name = document.getElementById("fill_name").value.trim();
+  let no = document.getElementById("fill_no").value.trim();
+  if (!name || !no) return alert("请输入姓名+快递单号");
+
+  let list = getOrders();
+  let found = list.filter(o => o.name.includes(name));
+  if (found.length === 0) return alert("未找到该姓名订单");
+
+  let count = 0;
+  found.forEach(o => {
+    if (!o.express) {
+      o.express = no;
+      count++;
+    }
+  });
+
+  saveOrders(list);
+  loadOrders();
+  alert(`成功填充 ${count} 个未发货订单`);
+  document.getElementById("fill_name").value = "";
+  document.getElementById("fill_no").value = "";
+}
+
+checkLogin();
+if (localStorage.getItem("login_ok") === "1") loadOrders();
+</script>
+</body>
+</html>
